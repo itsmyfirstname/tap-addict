@@ -1,6 +1,7 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { sfx } from './audio';
 import { Board } from './components/Board';
+import { Celebration } from './components/Celebration';
 import { DestinationMap } from './components/DestinationMap';
 import { Hud } from './components/Hud';
 import { ItemInspector } from './components/ItemInspector';
@@ -25,6 +26,7 @@ export const App: React.FC = () => {
   const [modal, setModal] = useState<ActiveModal>(null);
   const [muted, setMuted] = useState<boolean>(() => sfx.isMuted());
   const [floatingEvents, setFloatingEvents] = useState<GameEvent[]>([]);
+  const [saveEpoch, setSaveEpoch] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<GameState>(state);
@@ -89,7 +91,6 @@ export const App: React.FC = () => {
           sfx.order();
           break;
         case 'unlock':
-        case 'level_up':
         case 'discovery':
         case 'bubble_spawn':
           sfx.unlock();
@@ -178,6 +179,8 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        <Celebration key={saveEpoch} state={state} />
+
         {/* Modals */}
         <DestinationMap
           open={modal === 'map'}
@@ -212,8 +215,14 @@ export const App: React.FC = () => {
           open={modal === 'save'}
           state={state}
           onClose={() => setModal(null)}
-          onImport={(imported: GameState) => dispatch({ type: 'LOAD_STATE', state: imported })}
-          onReset={() => dispatch({ type: 'RESET_GAME', now: Date.now() })}
+          onImport={(imported: GameState) => {
+            dispatch({ type: 'LOAD_STATE', state: imported });
+            setSaveEpoch((n) => n + 1);
+          }}
+          onReset={() => {
+            dispatch({ type: 'RESET_GAME', now: Date.now() });
+            setSaveEpoch((n) => n + 1);
+          }}
         />
 
         {/* Phone landscape guard (very short viewport heights) */}

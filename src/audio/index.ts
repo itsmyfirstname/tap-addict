@@ -102,6 +102,18 @@ export const sfx = {
       })),
     );
   },
+  /** Rising flourish, then a held chord. Bigger moments climb higher and ring longer. */
+  fanfare(size: 'small' | 'medium' | 'grand'): void {
+    const run = { small: [0, 2, 3], medium: [0, 2, 3, 5], grand: [0, 2, 3, 5, 3, 5, 7] }[size];
+    const beat = 0.12;
+    const chordAt = run.length * beat;
+    const hold = { small: 0.6, medium: 1.1, grand: 2 }[size];
+    play([
+      ...run.map((step, i) => ({ freq: pentatonic(step), type: 'triangle' as const, at: i * beat, duration: 0.2, gain: 0.4 })),
+      ...[0, 2, 3, 5].map((step) => ({ freq: pentatonic(step), type: 'triangle' as const, at: chordAt, duration: hold, gain: 0.22 })),
+      { freq: 98, at: chordAt, duration: hold, gain: 0.35 },
+    ]);
+  },
   error(): void {
     play([
       { freq: 196, to: 165, type: 'triangle', duration: 0.12, gain: 0.45 },
