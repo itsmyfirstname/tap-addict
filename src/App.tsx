@@ -1,0 +1,230 @@
+import React, { useEffect, useReducer, useRef, useState } from 'react';
+import { sfx } from './audio';
+import { Board } from './components/Board';
+import { DestinationMap } from './components/DestinationMap';
+import { Hud } from './components/Hud';
+import { ItemInspector } from './components/ItemInspector';
+import { OrderBar } from './components/OrderBar';
+import { RecipeBook } from './components/RecipeBook';
+import { SaveModal } from './components/SaveModal';
+import { StorageDrawer } from './components/StorageDrawer';
+import {
+  gameReducer,
+  loadFromStorage,
+  saveToStorage,
+  type DestinationId,
+  type GameEvent,
+  type GameState,
+} from './engine';
+
+type ActiveModal = 'map' | 'recipes' | 'storage' | 'save' | null;
+
+export const App: React.FC = () => {
+  const [state, dispatch] = useReducer(gameReducer, undefined, () => loadFromStorage(Date.now()));
+  const [now, setNow] = useState<number>(() => Date.now());
+  const [modal, setModal] = useState<ActiveModal>(null);
+  const [muted, setMuted] = useState<boolean>(() => sfx.isMuted());
+  const [floatingEvents, setFloatingEvents] = useState<GameEvent[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<GameState>(state);
+  stateRef.current = state;
+
+  // 1-second heartbeat for energy countdown, generator recharge, auto-spawners, and bubble expiry
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const ts = Date.now();
+      setNow(ts);
+      dispatch({ type: 'TICK', now: ts });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Catch up on tab return & flush save when mobile browsers background/hide the tab
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        const ts = Date.now();
+        setNow(ts);
+        dispatch({ type: 'TICK', now: ts });
+      } else {
+        saveToStorage(stateRef.current);
+      }
+    };
+    const onPageHide = () => saveToStorage(stateRef.current);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
+
+  // Auto-save to localStorage whenever state changes
+  useEffect(() => {
+    saveToStorage(state);
+  }, [state]);
+
+  // Process transient engine events -> Web Audio SFX + floating labels + toasts
+  useEffect(() => {
+    if (state.events.length === 0) return;
+
+    const tileEvs: GameEvent[] = [];
+    let latestToast: string | null = null;
+
+    for (const ev of state.events) {
+      switch (ev.type) {
+        case 'pop':
+          sfx.pop();
+          break;
+        case 'merge':
+          sfx.merge(ev.level ?? 2);
+          break;
+        case 'coin':
+        case 'energy':
+        case 'xp':
+          sfx.coin();
+          break;
+        case 'order':
+          sfx.order();
+          break;
+        case 'unlock':
+        case 'level_up':
+        case 'discovery':
+        case 'bubble_spawn':
+          sfx.unlock();
+          break;
+        case 'error':
+          sfx.error();
+          break;
+      }
+
+      if (ev.tileIndex !== undefined && ev.text) {
+        tileEvs.push(ev);
+      } else if (ev.text) {
+        latestToast = ev.text;
+      }
+    }
+
+    if (tileEvs.length > 0) {
+      setFloatingEvents((prev) => [...prev, ...tileEvs]);
+      const ids = new Set(tileEvs.map((e) => e.id));
+      window.setTimeout(() => {
+        setFloatingEvents((prev) => prev.filter((e) => !ids.has(e.id)));
+      }, 1000);
+    }
+
+    if (latestToast) {
+      setToast(latestToast);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+      }, 2200);
+    }
+
+    dispatch({ type: 'CLEAR_EVENTS' });
+  }, [state.events]);
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    sfx.setMuted(next);
+    setMuted(next);
+  };
+
+  return (
+    <div className="h-dvh w-full flex justify-center bg-[#23120b] overflow-hidden">
+      <div className="relative flex flex-col w-full max-w-[460px] h-full bg-gradient-to-b from-[#4e2715] via-[#3c1e10] to-[#2e160b] shadow-2xl border-x border-[#7a4526]/40 overflow-hidden">
+        <Hud
+          state={state}
+          onOpenMap={() => setModal('map')}
+          onOpenRecipes={() => setModal('recipes')}
+          onOpenStorage={() => setModal('storage')}
+          onOpenSave={() => setModal('save')}
+          onBuyEnergy={() => dispatch({ type: 'BUY_ENERGY_REFILL', now: Date.now() })}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+        />
+
+        <OrderBar
+          state={state}
+          onFulfill={(orderId) => dispatch({ type: 'FULFILL_ORDER', orderId, now: Date.now() })}
+        />
+
+        <Board
+          state={state}
+          now={now}
+          onTapTile={(index) => dispatch({ type: 'TAP_TILE', index, now: Date.now() })}
+          onMoveOrMerge={(fromIndex, toIndex) =>
+            dispatch({ type: 'MOVE_OR_MERGE', fromIndex, toIndex, now: Date.now() })
+          }
+          floatingEvents={floatingEvents}
+        />
+
+        <ItemInspector
+          state={state}
+          now={now}
+          onSell={() => dispatch({ type: 'SELL_SELECTED', now: Date.now() })}
+          onUndoSell={() => dispatch({ type: 'UNDO_SELL' })}
+          onStore={(tileIndex) => dispatch({ type: 'STORE_ITEM', tileIndex })}
+          onPopBubble={(tileIndex) => dispatch({ type: 'POP_BUBBLE', index: tileIndex, now: Date.now() })}
+        />
+
+        {/* Global Toast */}
+        {toast && (
+          <div className="pointer-events-none absolute top-28 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-[#2a1409]/95 text-amber-200 text-xs font-extrabold border border-amber-400/60 shadow-lg whitespace-nowrap animate-pop-in">
+            {toast}
+          </div>
+        )}
+
+        {/* Modals */}
+        <DestinationMap
+          open={modal === 'map'}
+          state={state}
+          onClose={() => setModal(null)}
+          onCompleteMilestone={(milestoneId) =>
+            dispatch({ type: 'COMPLETE_MILESTONE', milestoneId, now: Date.now() })
+          }
+          onSelectDestination={(destinationId: DestinationId) =>
+            dispatch({ type: 'SET_DESTINATION', destinationId })
+          }
+        />
+
+        <RecipeBook
+          open={modal === 'recipes'}
+          state={state}
+          onClose={() => setModal(null)}
+          onClaimDiscovery={(key) => dispatch({ type: 'CLAIM_DISCOVERY', key })}
+        />
+
+        <StorageDrawer
+          open={modal === 'storage'}
+          state={state}
+          onClose={() => setModal(null)}
+          onRetrieve={(storageIndex) =>
+            dispatch({ type: 'RETRIEVE_ITEM', storageIndex, now: Date.now() })
+          }
+          onBuySlot={() => dispatch({ type: 'BUY_STORAGE_SLOT' })}
+        />
+
+        <SaveModal
+          open={modal === 'save'}
+          state={state}
+          onClose={() => setModal(null)}
+          onImport={(imported: GameState) => dispatch({ type: 'LOAD_STATE', state: imported })}
+          onReset={() => dispatch({ type: 'RESET_GAME', now: Date.now() })}
+        />
+
+        {/* Phone landscape guard (very short viewport heights) */}
+        <div className="hidden [@media(orientation:landscape)_and_(max-height:500px)]:flex fixed inset-0 z-50 bg-[#23120b] text-amber-100 flex-col items-center justify-center p-6 text-center gap-3">
+          <div className="text-3xl" aria-hidden="true">📱</div>
+          <h2 className="text-lg font-extrabold text-amber-200">Rotate to Portrait</h2>
+          <p className="text-xs text-amber-100/80 max-w-xs">
+            Tap Addict is designed for portrait play. Turn your phone upright to open the kitchen board.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
