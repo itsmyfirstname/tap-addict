@@ -17,6 +17,7 @@ import {
   type GameEvent,
   type GameState,
 } from './engine';
+import { CITY_THEME } from './theme';
 
 type ActiveModal = 'map' | 'recipes' | 'storage' | 'save' | null;
 
@@ -128,6 +129,8 @@ export const App: React.FC = () => {
     dispatch({ type: 'CLEAR_EVENTS' });
   }, [state.events]);
 
+  const theme = CITY_THEME[state.activeDestinationId];
+
   const handleToggleMute = () => {
     const next = !muted;
     sfx.setMuted(next);
@@ -135,8 +138,8 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="h-dvh w-full flex justify-center bg-[#23120b] overflow-hidden">
-      <div className="relative flex flex-col w-full max-w-[460px] h-full bg-gradient-to-b from-[#4e2715] via-[#3c1e10] to-[#2e160b] shadow-2xl border-x border-[#7a4526]/40 overflow-hidden">
+    <div className="h-dvh w-full flex justify-center overflow-hidden" style={{ background: theme.page }}>
+      <div className="relative flex flex-col w-full max-w-[460px] h-full shadow-2xl overflow-hidden" style={{ background: theme.background }}>
         <Hud
           state={state}
           onOpenMap={() => setModal('map')}

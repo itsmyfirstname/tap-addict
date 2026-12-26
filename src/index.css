@@ -117,3 +117,33 @@
 .animate-bubble-bob {
   animation: bubble-bob 2s ease-in-out infinite;
 }
+
+/* Working generators: a bold tile with a halo, brighter while they have charges. */
+.generator-tile {
+  background: radial-gradient(circle at 50% 38%, #fff 0%, var(--gen-light) 42%, var(--gen-dark) 100%);
+  box-shadow: 0 0 0 2px #fff, 0 0 9px 3px var(--gen-light), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+
+.generator-tile[data-ready='false'] {
+  background: linear-gradient(#d9d5de, #a8a2b3);
+  box-shadow: 0 0 0 2px var(--gen-light);
+}
+
+@keyframes generator-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.animate-generator {
+  animation: generator-breathe 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-generator {
+    animation: none;
+  }
+}

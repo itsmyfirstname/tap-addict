@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { ItemIcon } from '../assets/icons';
 import { canFulfillOrder, countUnlockedItems, getItemDef, type GameState } from '../engine';
+import { CHAIN_TINT } from '../theme';
 import { Avatar } from './Avatar';
 import { Amount, Button } from './ui';
 
@@ -41,7 +42,7 @@ export function OrderBar({ state, onFulfill }: OrderBarProps) {
                 const done = have >= req.count;
                 const { name } = getItemDef(req.chain, req.level);
                 return (
-                  <li key={`${req.chain}:${req.level}`} title={`${name} (level ${req.level})`} className="relative rounded-xl bg-[#f3dfbf] p-0.5">
+                  <li key={`${req.chain}:${req.level}`} title={`${name} (level ${req.level})`} className="relative rounded-xl p-0.5" style={{ backgroundColor: CHAIN_TINT[req.chain] }}>
                     <ItemIcon chain={req.chain} level={req.level} className="size-10" />
                     <span className="sr-only">
                       {name}, level {req.level}: {have} of {req.count}

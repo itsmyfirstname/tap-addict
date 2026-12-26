@@ -13,6 +13,7 @@ import {
   type GameEvent,
   type GameState,
 } from '../engine';
+import { CHAIN_TINT, CITY_THEME, generatorColors } from '../theme';
 
 interface BoardProps {
   state: GameState;
@@ -42,6 +43,7 @@ export const Board: React.FC<BoardProps> = ({
   onMoveOrMerge,
   floatingEvents,
 }) => {
+  const theme = CITY_THEME[state.activeDestinationId];
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [lastInteractionAt, setLastInteractionAt] = useState<number>(() => Date.now());
@@ -185,8 +187,10 @@ export const Board: React.FC<BoardProps> = ({
           style={{
             width: 'min(100cqw, calc(100cqh * 7 / 9), 420px)',
             height: 'min(100cqh, calc(100cqw * 9 / 7), 540px)',
+            backgroundColor: theme.frame,
+            borderColor: theme.frameBorder,
           }}
-          className="relative grid grid-cols-7 grid-rows-9 gap-[3px] p-1.5 rounded-2xl bg-[#6b3c20] shadow-[inset_0_3px_8px_rgba(0,0,0,0.45),0_8px_24px_rgba(0,0,0,0.4)] border-2 border-[#a8693b] touch-none select-none"
+          className="relative grid grid-cols-7 grid-rows-9 gap-[3px] p-1.5 rounded-2xl shadow-[inset_0_3px_8px_rgba(0,0,0,0.45),0_8px_24px_rgba(0,0,0,0.4)] border-2 touch-none select-none"
         >
         {state.board.map((item, idx) => {
           const row = Math.floor(idx / BOARD_COLS);
@@ -200,6 +204,8 @@ export const Board: React.FC<BoardProps> = ({
           const isMax = item ? item.level >= getMaxLevel(item.chain) : false;
           const isGen = item && !item.locked && !item.bubble && isActiveGenerator(item.chain, item.level);
           const isAuto = item && !item.locked && !item.bubble && isAutoSpawner(item.chain, item.level);
+          const isProducer = Boolean(isGen || isAuto);
+          const [genLight, genDark] = item ? generatorColors(item.chain) : ['', ''];
           const def = item ? getItemDef(item.chain, item.level) : null;
           const isNeeded =
             item && !item.locked && !item.bubble && neededKeys.has(itemKey(item.chain, item.level));
@@ -230,13 +236,18 @@ export const Board: React.FC<BoardProps> = ({
           return (
             <div
               key={idx}
+              style={{
+                backgroundColor:
+                  item && !item.locked && !item.bubble && !isDraggingSource
+                    ? CHAIN_TINT[item.chain]
+                    : theme.tiles[isEven ? 0 : 1],
+              }}
               className={[
                 'relative rounded-lg flex items-center justify-center transition-colors duration-100',
-                isEven ? 'bg-[#f6e6cc]' : 'bg-[#ebd4b0]',
-                isSelected ? 'ring-2 ring-amber-400 bg-[#fff3d6] z-10' : '',
-                hoverStatus === 'merge' ? 'ring-2 ring-emerald-400 bg-emerald-100/90 scale-[1.04] z-10' : '',
-                hoverStatus === 'move' ? 'ring-2 ring-amber-300/80 bg-[#fff7e4]' : '',
-                hoverStatus === 'blocked' ? 'ring-2 ring-rose-400/80 bg-rose-100/60' : '',
+                isSelected ? 'ring-[3px] ring-amber-400 z-20' : '',
+                hoverStatus === 'merge' ? 'ring-2 ring-emerald-400 scale-[1.04] z-10' : '',
+                hoverStatus === 'move' ? 'ring-2 ring-amber-300/80' : '',
+                hoverStatus === 'blocked' ? 'ring-2 ring-rose-400/80' : '',
               ].join(' ')}
             >
               {item && (
@@ -249,9 +260,18 @@ export const Board: React.FC<BoardProps> = ({
                     item.bubble ? 'animate-bubble-bob' : '',
                   ].join(' ')}
                 >
+                  {isProducer && (
+                    <div
+                      data-ready={!isEmptyGen}
+                      className="generator-tile pointer-events-none absolute inset-0 rounded-lg"
+                      style={{ '--gen-light': genLight, '--gen-dark': genDark } as React.CSSProperties}
+                    />
+                  )}
                   <div
                     className={[
-                      'w-[86%] h-[86%] flex items-center justify-center transition-transform',
+                      'relative flex items-center justify-center transition-transform',
+                      isProducer ? 'w-[96%] h-[96%]' : 'w-[86%] h-[86%]',
+                      isProducer && !isEmptyGen ? 'animate-generator' : '',
                       item.locked ? 'opacity-55 grayscale-[35%]' : '',
                       isEmptyGen ? 'opacity-70' : '',
                     ].join(' ')}
@@ -321,9 +341,9 @@ export const Board: React.FC<BoardProps> = ({
 
                   {/* Generator Charge Bar */}
                   {isGen && maxCharges > 0 && (
-                    <div className="pointer-events-none absolute bottom-0.5 left-1 right-4 h-1 bg-black/25 rounded-full overflow-hidden">
+                    <div className="pointer-events-none absolute bottom-0.5 left-1 right-4 h-1.5 bg-black/55 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-amber-400 transition-all duration-150"
+                        className="h-full bg-[#ffe14d] transition-all duration-150"
                         style={{ width: `${Math.round((charges / maxCharges) * 100)}%` }}
                       />
                     </div>
