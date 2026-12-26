@@ -1,12 +1,14 @@
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm test && npm run build
 
-FROM nginx:1.28-alpine
-COPY nginx.conf /etc/nginx/nginx.conf
-COPY server /etc/nginx/server
-COPY --from=build /app/dist /usr/share/nginx/html
+FROM node:24-alpine
+WORKDIR /app
+COPY server/server.mjs server/_login.html ./server/
+COPY --from=build /app/dist ./dist
 EXPOSE 8080
+# Starts as root only to take ownership of the volume, then runs as "node".
+CMD ["node", "server/server.mjs"]

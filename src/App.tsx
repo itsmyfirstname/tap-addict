@@ -11,18 +11,26 @@ import { SaveModal } from './components/SaveModal';
 import { StorageDrawer } from './components/StorageDrawer';
 import {
   gameReducer,
-  loadFromStorage,
-  saveToStorage,
   type DestinationId,
+  type GameAction,
   type GameEvent,
   type GameState,
 } from './engine';
+import { SaveChoice } from './sync/SaveChoice';
+import type { SyncMeta } from './sync/save';
+import { useCloudSave } from './sync/useCloudSave';
 import { CITY_THEME } from './theme';
 
 type ActiveModal = 'map' | 'recipes' | 'storage' | 'save' | null;
 
-export const App: React.FC = () => {
-  const [state, dispatch] = useReducer(gameReducer, undefined, () => loadFromStorage(Date.now()));
+interface AppProps {
+  player: string;
+  initialState: GameState;
+  initialMeta: SyncMeta;
+}
+
+export const App: React.FC<AppProps> = ({ player, initialState, initialMeta }) => {
+  const [state, rawDispatch] = useReducer(gameReducer, initialState);
   const [now, setNow] = useState<number>(() => Date.now());
   const [modal, setModal] = useState<ActiveModal>(null);
   const [muted, setMuted] = useState<boolean>(() => sfx.isMuted());
@@ -30,43 +38,43 @@ export const App: React.FC = () => {
   const [saveEpoch, setSaveEpoch] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const stateRef = useRef<GameState>(state);
-  stateRef.current = state;
+
+  const { status, conflict, markChanged, resolveConflict, upload } = useCloudSave({
+    player,
+    state,
+    initialMeta,
+    onRemoteState: (remote) => {
+      rawDispatch({ type: 'LOAD_STATE', state: remote });
+      setSaveEpoch((n) => n + 1);
+    },
+  });
+  // Player actions go through here so they get saved online; clock ticks use rawDispatch.
+  const dispatch = (action: GameAction) => {
+    markChanged();
+    rawDispatch(action);
+  };
 
   // 1-second heartbeat for energy countdown, generator recharge, auto-spawners, and bubble expiry
   useEffect(() => {
     const id = window.setInterval(() => {
       const ts = Date.now();
       setNow(ts);
-      dispatch({ type: 'TICK', now: ts });
+      rawDispatch({ type: 'TICK', now: ts });
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Catch up on tab return & flush save when mobile browsers background/hide the tab
+  // Catch up on tab return
   useEffect(() => {
     const onVis = () => {
-      if (document.visibilityState === 'visible') {
-        const ts = Date.now();
-        setNow(ts);
-        dispatch({ type: 'TICK', now: ts });
-      } else {
-        saveToStorage(stateRef.current);
-      }
+      if (document.visibilityState !== 'visible') return;
+      const ts = Date.now();
+      setNow(ts);
+      rawDispatch({ type: 'TICK', now: ts });
     };
-    const onPageHide = () => saveToStorage(stateRef.current);
     document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('pagehide', onPageHide);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('pagehide', onPageHide);
-    };
+    return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
-
-  // Auto-save to localStorage whenever state changes
-  useEffect(() => {
-    saveToStorage(state);
-  }, [state]);
 
   // Process transient engine events -> Web Audio SFX + floating labels + toasts
   useEffect(() => {
@@ -126,7 +134,7 @@ export const App: React.FC = () => {
       }, 2200);
     }
 
-    dispatch({ type: 'CLEAR_EVENTS' });
+    rawDispatch({ type: 'CLEAR_EVENTS' });
   }, [state.events]);
 
   const theme = CITY_THEME[state.activeDestinationId];
@@ -217,6 +225,16 @@ export const App: React.FC = () => {
         <SaveModal
           open={modal === 'save'}
           state={state}
+          player={player}
+          status={status}
+          onSwitchPlayer={async () => {
+            await upload();
+            const form = document.createElement('form');
+            form.method = 'post';
+            form.action = '/logout';
+            document.body.append(form);
+            form.submit();
+          }}
           onClose={() => setModal(null)}
           onImport={(imported: GameState) => {
             dispatch({ type: 'LOAD_STATE', state: imported });
@@ -227,6 +245,17 @@ export const App: React.FC = () => {
             setSaveEpoch((n) => n + 1);
           }}
         />
+
+        {conflict?.state && (
+          <SaveChoice
+            title="Which game do you want?"
+            text="You also played on another device. The one you don't pick is replaced."
+            options={[
+              { heading: 'Online save', label: 'Use the online save', state: conflict.state, onChoose: () => resolveConflict('online') },
+              { heading: 'This device', label: "Use this device's game", state, onChoose: () => resolveConflict('here') },
+            ]}
+          />
+        )}
 
         {/* Phone landscape guard (very short viewport heights) */}
         <div className="hidden [@media(orientation:landscape)_and_(max-height:500px)]:flex fixed inset-0 z-50 bg-[#23120b] text-amber-100 flex-col items-center justify-center p-6 text-center gap-3">

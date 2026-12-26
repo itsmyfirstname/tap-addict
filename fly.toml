@@ -3,6 +3,12 @@ primary_region = "iad"
 
 [build]
 
+# SQLite lives here. A volume belongs to one machine, so keep deploying with --ha=false.
+[mounts]
+  source = "tap_data"
+  destination = "/data"
+  initial_size = "1gb"
+
 [http_service]
   internal_port = 8080
   force_https = true

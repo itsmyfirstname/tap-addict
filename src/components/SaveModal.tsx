@@ -1,23 +1,34 @@
-import { Copy, Download, Upload } from 'lucide-react';
+import { Copy, Download, LogOut, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { deserializeState, serializeState, type GameState } from '../engine';
+import type { SyncStatus } from '../sync/useCloudSave';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
 
 interface SaveModalProps {
   open: boolean;
   state: GameState;
+  player: string;
+  status: SyncStatus;
+  onSwitchPlayer(): void;
   onClose(): void;
   onImport(state: GameState): void;
   onReset(): void;
 }
+
+const STATUS_TEXT: Record<SyncStatus, string> = {
+  saved: 'Your game is saved online.',
+  saving: 'Saving your game online…',
+  offline: "Can't reach the server. Your game is safe on this device and will save online later.",
+  'signed-out': 'You are signed out. Refresh the page and enter your PIN to save online.',
+};
 
 export function SaveModal({ open, ...props }: SaveModalProps) {
   // Mounting on open resets the draft text and any pending confirmation.
   return open ? <SaveSheet {...props} /> : null;
 }
 
-function SaveSheet({ state, onClose, onImport, onReset }: Omit<SaveModalProps, 'open'>) {
+function SaveSheet({ state, player, status, onSwitchPlayer, onClose, onImport, onReset }: Omit<SaveModalProps, 'open'>) {
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -52,7 +63,7 @@ function SaveSheet({ state, onClose, onImport, onReset }: Omit<SaveModalProps, '
   };
 
   return (
-    <Sheet title="Save and settings" subtitle="Your game saves automatically in this browser." onClose={onClose}>
+    <Sheet title="Save and settings" subtitle={STATUS_TEXT[status]} onClose={onClose}>
       <dl className="mb-4 grid grid-cols-3 gap-2 text-center">
         {(
           [
@@ -67,6 +78,13 @@ function SaveSheet({ state, onClose, onImport, onReset }: Omit<SaveModalProps, '
           </div>
         ))}
       </dl>
+
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <p className="font-extrabold">Player {player.replace('p', '')}</p>
+        <Button onClick={onSwitchPlayer}>
+          <LogOut size={16} aria-hidden /> Switch player
+        </Button>
+      </div>
 
       <h3 className="mb-2 font-extrabold">Back up this game</h3>
       <div className="mb-4 grid grid-cols-2 gap-2">
